@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EasyEnvironment.Desktop/EasyEnvironment.Desktop.csproj" />
+  </Folder>
+</Solution>

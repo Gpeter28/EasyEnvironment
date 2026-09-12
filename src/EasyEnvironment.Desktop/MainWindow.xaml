@@ -1,0 +1,73 @@
+<Window x:Class="EasyEnvironment.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="EasyEnvironment · 软件与环境快照" Width="1180" Height="820" MinWidth="900" MinHeight="640">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="EasyEnvironment" FontSize="28" FontWeight="SemiBold"/>
+            <TextBlock Text="扫描本机软件与开发环境，保存可携带的清单快照。Steam 游戏始终排除。" Margin="0,6,0,0"/>
+        </StackPanel>
+        <GroupBox Grid.Row="1" Header="1 · 选择范围与权限" Padding="12">
+            <StackPanel x:Name="OptionsPanel">
+                <WrapPanel>
+                    <CheckBox x:Name="RegistryOption" Content="读取当前用户及本机软件注册表" IsChecked="True" Margin="0,0,20,10"/>
+                    <CheckBox x:Name="DevelopmentOption" Content="检查常见 SDK / 开发环境目录" IsChecked="True" Margin="0,0,20,10"/>
+                    <CheckBox x:Name="DirectoriesOption" Content="扫描所选目录内的 EXE 候选" Margin="0,0,0,10"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <CheckBox x:Name="EnvironmentOption" Content="允许读取 PATH / 开发工具路径及用户工具目录" Margin="0,0,20,10"/>
+                    <CheckBox x:Name="UnknownOption" Content="限制磁盘时仍包含位置未知的注册软件" Margin="0,0,0,10"/>
+                </WrapPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="添加磁盘 / 目录…" Click="Browse_Click" Padding="12,4" Margin="8,0,0,0"/>
+                    <TextBox x:Name="RootsBox" MinHeight="28" VerticalContentAlignment="Center" ToolTip="用分号分隔绝对路径，例如 C:\;D:\Tools；空白时软件注册表不限盘，SDK 仅扫描常见目录。"/>
+                </DockPanel>
+                <TextBlock Text="范围：用分号分隔，如 C:\;D:\Tools。留空时注册表不限盘、SDK 只查常见目录；额外 EXE 扫描必须指定路径。" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="子目录深度（0–12）：" VerticalAlignment="Center"/>
+                    <TextBox x:Name="DepthBox" Text="4" Width="45" Margin="0,0,16,0"/>
+                    <TextBlock Text="最多读取目录：" VerticalAlignment="Center"/>
+                    <TextBox x:Name="LimitBox" Text="30000" Width="80"/>
+                </WrapPanel>
+                <TextBlock Text="只读扫描，不提权、不安装、不执行发现的程序；拒绝访问的目录会跳过并列出。位置、版本可能未知；不读取密码及完整环境变量表。" TextWrapping="Wrap" Margin="0,10,0,8"/>
+                <CheckBox x:Name="ConsentOption" Content="我允许按上述范围读取本机信息（开始前将再次展示本次授权范围）"/>
+            </StackPanel>
+        </GroupBox>
+        <DockPanel Grid.Row="2" Margin="0,14">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                <Button x:Name="ScanButton" Content="开始扫描" Click="Scan_Click" Padding="18,8"/>
+                <Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" IsEnabled="False" Padding="12,8" Margin="8,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="JsonButton" Content="保存 JSON 清单" Click="Json_Click" IsEnabled="False" Padding="12,8"/>
+                <Button x:Name="SnapshotButton" Content="保存快照包" Click="Snapshot_Click" IsEnabled="False" Padding="12,8" Margin="8,0,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <TabControl Grid.Row="3">
+            <TabItem Header="2 · 扫描结果">
+                <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True" CanUserAddRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="200"/>
+                        <DataGridTextColumn Header="类型" Binding="{Binding Category}" Width="90"/>
+                        <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="120"/>
+                        <DataGridTextColumn Header="位置" Binding="{Binding Location}" Width="260"/>
+                        <DataGridTextColumn Header="发现来源" Binding="{Binding Source}" Width="110"/>
+                        <DataGridTextColumn Header="作用域" Binding="{Binding Scope}" Width="150"/>
+                        <DataGridTextColumn Header="恢复能力" Binding="{Binding RecoveryStatus}" Width="250"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="未完整读取 / 限制">
+                <TextBox x:Name="WarningsBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+            </TabItem>
+        </TabControl>
+        <StackPanel Grid.Row="4" Margin="0,12,0,0">
+            <TextBlock x:Name="StatusText" Text="尚未扫描。请先选择范围并授权。" TextWrapping="Wrap"/>
+            <TextBlock Text="快照包仅包含清单、扫描配置与 SHA-256，不包含安装包或软件文件；尚不支持恢复。导出路径可能含用户名。" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>
