@@ -43,6 +43,7 @@
                 <Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" IsEnabled="False" Padding="12,8" Margin="8,0"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="ImportButton" Content="读取 JSON / 快照…" Click="Import_Click" Padding="12,8" Margin="0,0,8,0"/>
                 <Button x:Name="JsonButton" Content="保存 JSON 清单" Click="Json_Click" IsEnabled="False" Padding="12,8"/>
                 <Button x:Name="SnapshotButton" Content="保存快照包" Click="Snapshot_Click" IsEnabled="False" Padding="12,8" Margin="8,0,0,0"/>
             </StackPanel>
@@ -63,6 +64,9 @@
             </TabItem>
             <TabItem Header="未完整读取 / 限制">
                 <TextBox x:Name="WarningsBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+            </TabItem>
+            <TabItem Header="清单信息 / 扫描配置">
+                <TextBox x:Name="SnapshotInfoBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
             </TabItem>
         </TabControl>
         <StackPanel Grid.Row="4" Margin="0,12,0,0">

@@ -3,6 +3,7 @@
 ## 第一版扫描与导出
 
 已实现扫描授权、磁盘/目录范围、软件注册表及开发环境发现、取消扫描、JSON 清单及 `.eesnapshot` 清单快照。
+工具栏“读取 JSON / 快照…”可以打开已有导出文件，查看原始清单、扫描配置和警告，也可以重新导出。
 详见 [第一版使用说明](docs/scanning-v1.md)。下方“仅创建起始窗口”等文字是重启时的历史记录。
 
 启动：`dotnet run --project src/EasyEnvironment.Desktop`。

@@ -68,10 +68,57 @@ internal static class Program
                 Check(hashes.RootElement.GetProperty("manifest.json").GetString() == Convert.ToHexString(SHA256.HashData(bytes.ToArray())), "Snapshot checksum verified");
             }
             Check(!Directory.EnumerateFiles(root, "*.tmp").Any(), "No temporary export files left");
+            var importedJson = SnapshotReaderTools.Load(jsonPath);
+            var importedZip = SnapshotReaderTools.Load(zipPath);
+            Check(importedJson.Items.Count == scan.Items.Count && importedJson.CreatedAt == scan.CreatedAt, "Load JSON preserves items and original time");
+            Check(importedZip.Items.Count == scan.Items.Count && importedZip.Options.MaxDepth == scan.Options.MaxDepth, "Load snapshot validates and preserves configuration");
+            var reexport = Path.Combine(root, "reexport.json");
+            SnapshotTools.Save(importedZip, reexport, false);
+            Check(File.ReadAllText(reexport) == File.ReadAllText(jsonPath), "Import then re-export preserves all data");
+            var invalid = Path.Combine(root, "invalid.json");
+            File.WriteAllText(invalid, "{}");
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject unrelated JSON instead of using defaults");
+            File.WriteAllText(invalid, "{broken");
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject malformed JSON");
+            File.WriteAllText(invalid, File.ReadAllText(jsonPath).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 99"));
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject unsupported schema");
+            File.WriteAllText(invalid, File.ReadAllText(jsonPath).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 1, \"schemaVersion\": 1"));
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject ambiguous duplicate fields");
+            var nullItems = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(jsonPath))!;
+            nullItems["items"] = new System.Text.Json.Nodes.JsonArray((System.Text.Json.Nodes.JsonNode?)null);
+            File.WriteAllText(invalid, nullItems.ToJsonString());
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject null inventory item");
+            File.WriteAllText(invalid, File.ReadAllText(jsonPath), new System.Text.UTF8Encoding(true));
+            Check(SnapshotReaderTools.Load(invalid).Items.Count == 2, "Accept UTF-8 BOM JSON");
+            var badZip = Path.Combine(root, "bad.eesnapshot");
+            File.Copy(zipPath, badZip);
+            using (var archive = ZipFile.Open(badZip, ZipArchiveMode.Update))
+            {
+                archive.GetEntry("manifest.json")!.Delete();
+                using var writer = new StreamWriter(archive.CreateEntry("manifest.json").Open());
+                writer.Write("{}");
+            }
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(badZip), "Reject tampered snapshot checksum");
+            File.Copy(zipPath, badZip, true);
+            using (var archive = ZipFile.Open(badZip, ZipArchiveMode.Update)) archive.GetEntry("checksums.json")!.Delete();
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(badZip), "Reject snapshot without checksums");
+            File.Copy(zipPath, badZip, true);
+            using (var archive = ZipFile.Open(badZip, ZipArchiveMode.Update)) archive.CreateEntry("../outside.txt");
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(badZip), "Reject unexpected archive paths without extraction");
+            File.Copy(zipPath, badZip, true);
+            using (var archive = ZipFile.Open(badZip, ZipArchiveMode.Update))
+            {
+                archive.GetEntry("README.txt")!.Delete();
+                archive.CreateEntry("manifest.json");
+            }
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(badZip), "Reject duplicate ZIP entries");
+            using (var oversized = File.Create(invalid)) oversized.SetLength(32L * 1024 * 1024 + 1);
+            Expect<InvalidDataException>(() => SnapshotReaderTools.Load(invalid), "Reject oversized input");
             var window = new MainWindow();
             window.Measure(new System.Windows.Size(1180, 820));
             window.Arrange(new System.Windows.Rect(0, 0, 1180, 820));
             Check(window.Content != null, "WPF window initializes and lays out");
+            Check(window.FindName("ImportButton") is System.Windows.Controls.Button { IsEnabled: true }, "Import entry available before scanning");
             window.Close();
             Console.WriteLine($"PASS: {checks} checks. Only temporary fixtures were scanned.");
         }

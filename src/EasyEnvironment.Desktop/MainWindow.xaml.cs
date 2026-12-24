@@ -56,13 +56,13 @@ public partial class MainWindow : Window
             snapshot = null;
             ResultsGrid.ItemsSource = null;
             WarningsBox.Clear();
+            SnapshotInfoBox.Clear();
             StatusText.Text = "正在扫描…";
             var progress = new Progress<string>(value => StatusText.Text = value);
             var token = cancellation.Token;
             snapshot = await Task.Run(() => new InventoryScanner().Scan(options, progress, token), token);
             token.ThrowIfCancellationRequested();
-            ResultsGrid.ItemsSource = snapshot.Items;
-            WarningsBox.Text = snapshot.Coverage + "\n\n" + (snapshot.Warnings.Count == 0 ? "没有读取错误。仍受所选来源及扫描范围限制。" : string.Join("\n", snapshot.Warnings));
+            DisplaySnapshot(snapshot, "本次扫描");
             StatusText.Text = $"完成：{snapshot.Items.Count} 项，{snapshot.Warnings.Count} 条读取限制。可导出本次结果。";
         }
         catch (OperationCanceledException)
@@ -87,6 +87,7 @@ public partial class MainWindow : Window
     {
         OptionsPanel.IsEnabled = !busy;
         ScanButton.IsEnabled = !busy;
+        ImportButton.IsEnabled = !busy;
         CancelButton.IsEnabled = busy;
         JsonButton.IsEnabled = SnapshotButton.IsEnabled = !busy && snapshot != null;
     }
@@ -94,6 +95,43 @@ public partial class MainWindow : Window
     private void Cancel_Click(object sender, RoutedEventArgs e) => cancellation?.Cancel();
     private void Json_Click(object sender, RoutedEventArgs e) => Export(false);
     private void Snapshot_Click(object sender, RoutedEventArgs e) => Export(true);
+
+    private async void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "读取 EasyEnvironment JSON 清单或快照",
+            Filter = "清单与快照|*.json;*.eesnapshot|JSON 清单|*.json|EasyEnvironment 快照|*.eesnapshot",
+            CheckFileExists = true, Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        SetBusy(true);
+        CancelButton.IsEnabled = false;
+        StatusText.Text = "正在读取并校验清单…";
+        try
+        {
+            var loaded = await Task.Run(() => SnapshotReaderTools.Load(dialog.FileName));
+            DisplaySnapshot(loaded, dialog.FileName);
+            snapshot = loaded;
+            // A saved historical permission is not authorization to scan this computer.
+            ConsentOption.IsChecked = false;
+            StatusText.Text = $"已读取：{Path.GetFileName(dialog.FileName)}；{loaded.Items.Count} 项，{loaded.Warnings.Count} 条记录限制。可重新导出。";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "读取失败，原有结果保持不变。";
+            MessageBox.Show(this, ex.Message, "读取失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { SetBusy(false); }
+    }
+
+    private void DisplaySnapshot(InventorySnapshot current, string source)
+    {
+        ResultsGrid.ItemsSource = current.Items;
+        WarningsBox.Text = current.Coverage + "\n\n" + (current.Warnings.Count == 0 ? "没有记录读取错误。仍受原始扫描来源及范围限制。" : string.Join("\n", current.Warnings));
+        var options = current.Options;
+        SnapshotInfoBox.Text = $"来源：{source}\n创建时间：{current.CreatedAt:yyyy-MM-dd HH:mm:ss zzz}\n原系统：{current.OperatingSystem}\n格式：v{current.SchemaVersion} / {current.Kind}\n\n原扫描范围：{(options.Roots.Length == 0 ? "未限制磁盘" : string.Join("; ", options.Roots))}\n软件注册表：{options.ReadInstalledSoftware}\n开发环境：{options.ReadDevelopmentEnvironments}\nEXE 目录扫描：{options.ReadDirectories}\nPATH / 用户工具目录：{options.ReadEnvironmentLocations}\n未知位置：{options.IncludeUnknownLocations}\n深度：{options.MaxDepth}\n目录上限：{options.MaxDirectories}\n\n这是清单的历史配置，不会自动应用到上方扫描选项。导入不授予本机扫描权限，也不会执行文件或恢复软件。";
+    }
 
     private async void Export(bool archive)
     {
