@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verify required AI and SDD baseline files
         shell: bash
@@ -95,7 +95,7 @@ jobs:
       DOTNET_NOLOGO: 1
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@v4
