@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdd-lint:
+    name: SDD & AI Rules Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required AI and SDD baseline files
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            "AGENTS.md"
+            "CLAUDE.md"
+            ".github/copilot-instructions.md"
+            "specs/README.md"
+            "specs/constitution.md"
+          )
+          missing=0
+          for file in "${required[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty required file: $file"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+          echo "All baseline AI/SDD files exist and are non-empty."
+
+      - name: Verify active specs/changes directories are complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d "specs/changes" ]]; then
+            echo "No specs/changes directory found; skipping."
+            exit 0
+          fi
+          failed=0
+          count=0
+          while IFS= read -r -d '' dir; do
+            count=$((count + 1))
+            for doc in "spec.md" "plan.md" "tasks.md"; do
+              if [[ ! -s "$dir/$doc" ]]; then
+                echo "::error::Change directory '$dir' is missing or has empty '$doc'."
+                failed=1
+              fi
+            done
+          done < <(find specs/changes -mindepth 1 -maxdepth 1 -type d -print0)
+
+          if [[ "$failed" -ne 0 ]]; then
+            exit 1
+          fi
+          echo "Checked $count active change directorie(s) in specs/changes."
+
+      - name: Summarize SDD status for PR
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "### SDD Check Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Baseline files (\`AGENTS.md\`, \`CLAUDE.md\`, \`specs/constitution.md\`): OK" >> "$GITHUB_STEP_SUMMARY"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null | grep -q '^specs/changes/'; then
+            echo "- Active spec changes detected under \`specs/changes/\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- No files modified under \`specs/changes/\` (acceptable for typo/comment/tiny fixes; non-trivial changes should include a spec)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build-and-check:
+    name: Build & Fixture Checks (.NET 10 WPF)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore and build EasyEnvironment.slnx
+        shell: pwsh
+        run: |
+          dotnet restore EasyEnvironment.slnx
+          dotnet build EasyEnvironment.slnx --configuration Release --no-restore -p:TreatWarningsAsErrors=true
+
+      - name: Restore, build, and run EasyEnvironment.Checks (temp fixtures only)
+        shell: pwsh
+        run: |
+          dotnet restore tests/EasyEnvironment.Checks/EasyEnvironment.Checks.csproj
+          dotnet build tests/EasyEnvironment.Checks/EasyEnvironment.Checks.csproj --configuration Release --no-restore -p:TreatWarningsAsErrors=true
+          dotnet run --project tests/EasyEnvironment.Checks/EasyEnvironment.Checks.csproj --configuration Release --no-build --no-launch-profile

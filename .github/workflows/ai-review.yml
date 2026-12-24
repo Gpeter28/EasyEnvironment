@@ -1,0 +1,92 @@
+name: AI Code Review (Opt-in)
+
+# 默认按需触发（避免无 Secret 或 Fork PR 报错，也方便控制 Token 成本）：
+# 1. 仓库维护者在 PR 下评论 `/ai-review`
+# 2. 在 GitHub Actions 页面手动触发 workflow_dispatch
+#
+# 配置 Secret 后（Settings -> Secrets and variables -> Actions）：
+# 添加 ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）。
+# 若希望每个 PR 自动评审，可自行取消下方 pull_request 注释并保持 allow_fork_prs: false。
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to review"
+        required: true
+        type: string
+  # pull_request:
+  #   types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: ai-review-${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    name: Claude Code Review
+    if: >-
+      (github.event_name == 'workflow_dispatch') ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        contains(github.event.comment.body, '/ai-review') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) ||
+      (
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check AI credentials configured
+        id: creds
+        shell: bash
+        env:
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [[ "$HAS_API_KEY" == "true" || "$HAS_OAUTH" == "true" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret configured. Skipping AI review. See docs/ai-workflow.md to enable."
+          fi
+
+      - name: Checkout repository
+        if: steps.creds.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code PR Review
+        if: steps.creds.outputs.configured == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          trigger_phrase: "/ai-review"
+          allow_fork_prs: false
+          prompt: |
+            目标 PR 编号：${{ github.event.inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
+            请作为 EasyEnvironment 的代码评审员，结合仓库根目录的 AGENTS.md 和 specs/constitution.md，
+            用中文对本次 Pull Request 进行简洁、高信噪比的只读评审：
+            1. 安全与授权红线（ConsentGranted、只读不提权、不执行外部程序、不读取敏感环境变量/密钥）
+            2. 路径边界、ReparsePoint、Steam 排除、32MB 限制、ZIP 目录穿越/重复条目、SHA-256、JSON 严格校验
+            3. 原子写入（.tmp + File.Move + finally 清理）、CancellationToken 传播与异常处理
+            4. C# 10.0 语法兼容、零未经批准的第三方依赖、单文件单类型与命名空间约定
+            5. EasyEnvironment.Checks 临时夹具覆盖是否充分（禁止扫描真实注册表/磁盘）
+            6. 若为非微小变更，检查是否同步提供了 specs/changes/ 下的 spec.md、plan.md、tasks.md
+            只报告真实风险、Bug 或违反宪法的点，按严重级别列出文件和行号；不要修改代码。
+          claude_args: |
+            --max-turns 8
+            --allowedTools "Read,Glob,Grep"

@@ -1,0 +1,54 @@
+name: "SDD Feature / Change Spec"
+description: "按 SDD（规范驱动开发）格式提出新功能或变更需求"
+title: "[Spec] "
+labels: ["enhancement", "needs-spec"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请快速参考 [specs/constitution.md](https://github.com/Gpeter28/EasyEnvironment/blob/main/specs/constitution.md)。
+        明确目标与边界后，在 `specs/changes/YYYY-MM-DD-<short-name>/` 中补齐 `spec.md`、`plan.md`、`tasks.md`。
+
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景与问题
+      description: 当前遇到什么痛点，或希望支持什么使用场景？
+    validations:
+      required: true
+
+  - type: textarea
+    id: goals
+    attributes:
+      label: 目标（Goals）
+      description: 列出本次希望达成的可验证目标。
+    validations:
+      required: true
+
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: 非目标（Non-Goals）
+      description: 明确本次不做的内容，避免范围蔓延。
+    validations:
+      required: false
+
+  - type: textarea
+    id: requirements
+    attributes:
+      label: 核心需求（推荐 EARS 句式）
+      placeholder: |
+        - WHEN ..., THE SYSTEM SHALL ...
+        - IF ..., THEN THE SYSTEM SHALL ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 安全与兼容性影响
+      options:
+        - label: 涉及本机扫描范围或用户授权（ConsentGranted）
+        - label: 涉及外部进程执行或权限级别变化
+        - label: 涉及 .json / .eesnapshot Schema 变更（schemaVersion）
+        - label: 需要引入新的第三方 NuGet 依赖
